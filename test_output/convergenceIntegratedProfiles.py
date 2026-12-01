@@ -21,11 +21,11 @@ def load_data(file, quantity):
         particle_profile = data.spherical_overdensity_200_crit.test_field4 * unyt.Msun
 
     elif quantity == "thermal energy":
-        smoothed_profile = data.spherical_overdensity_200_crit.test_field2 * unyt.kg * unyt.Mpc ** (-1) * unyt.s ** (-2)
+        smoothed_profile = 1.5 * data.spherical_overdensity_200_crit.test_field2 * unyt.kg * unyt.Mpc ** (-1) * unyt.s ** (-2) # Mulitply by 1/(gamma-1) to get thermal energy from pressure
         particle_profile = data.spherical_overdensity_200_crit.test_field5 * unyt.Msun * unyt.Mpc**2 * unyt.Gyr**(-2)
 
     elif quantity == "turbulent energy":
-        smoothed_profile = data.spherical_overdensity_200_crit.test_field3 * unyt.kg * unyt.Mpc ** (-1) * unyt.s ** (-2)
+        smoothed_profile = 1.5 * data.spherical_overdensity_200_crit.test_field3 * unyt.kg * unyt.Mpc ** (-1) * unyt.s ** (-2) # Mulitply by 1/(gamma-1) to get thermal energy from pressure
         particle_profile = data.spherical_overdensity_200_crit.test_field6 * unyt.Msun * unyt.Mpc**2 * unyt.Gyr**(-2)
 
     log_mass_total = np.log10(data.spherical_overdensity_200_crit.total_mass.to(unyt.Msun))
@@ -34,52 +34,66 @@ def load_data(file, quantity):
     return smoothed_profile, particle_profile, log_mass_total, SOradius
 
 
-def integrate_profile(smoothed_profile, bin_centers, bin_edges, dr):
+def integrate_profile(smoothed_profiles, bin_centers, bin_edges, SOradius, interpolate=False):
 
+    # Get bin centers and edges in Mpc for each halo, depending on their SO radius
+    bin_centers_physical = bin_centers[None, :] * SOradius[:, None]
+    bin_edges_physical = bin_edges[None, :] * SOradius[:, None]
+
+    if interpolate: # Interpolate to use more bins and extent to r->0
+        num_halos, num_bins = smoothed_profiles.shape
+
+        interpolation_size = 1000
+        integrated_profiles = unyt.unyt_array(
+            np.zeros((num_halos, interpolation_size)),
+            units = smoothed_profiles.units * SOradius.units**3
+        )
+
+        r_plot = np.linspace(
+            0,
+            bin_edges[-1],
+            interpolation_size
+        )
+
+        for halo_index, halo_profile in enumerate(smoothed_profiles):
+            r_interp = np.linspace(
+                0, 
+                bin_edges_physical[halo_index, -1].value, 
+                interpolation_size+1
+            ) * bin_edges_physical.units
+
+            r_mid = 0.5 * (r_interp[1:] + r_interp[:-1])
+
+            interpolated_profile = np.interp(
+                r_mid,
+                bin_centers_physical[halo_index],
+                halo_profile
+            )
+
+            volume_element = (4.0 * np.pi / 3.0) * (
+                r_interp[1:]**3 - r_interp[:-1]**3
+            )
+
+            integrated_profiles[halo_index] = volume_element * interpolated_profile
+
+        cumulative_profiles = np.cumsum(
+            integrated_profiles, axis=1
+        )
+
+        return cumulative_profiles, r_plot
+
+    # If we don't interpolate, we can use the physical bin edges to create the volume elements and integrate over these
     volume_element = (4.0 * np.pi / 3.0) * (
-        bin_edges[:, 1:]**3 - bin_edges[:, :-1]**3
+        bin_edges_physical[:, 1:]**3 - bin_edges_physical[:, :-1]**3
     )
 
-    integrated_profile = volume_element * smoothed_profile
+    integrated_profiles = volume_element * smoothed_profiles
 
-    cumulative_profile = np.cumsum(
-        integrated_profile, axis=1
+    cumulative_profiles = np.cumsum(
+        integrated_profiles, axis=1
     )
 
-    # num_halos, num_bins = smoothed_profile.shape
-
-    # cumulative_profile = np.zeros_like(smoothed_profile)
-
-    # for h in range(num_halos):
-
-    #     # Extract radial coordinates in Mpc
-    #     r = bin_centers[h]
-
-    #     # Profile values
-    #     P = smoothed_profile[h]
-
-    #     # Add a central point at r=0
-    #     r_extended = np.concatenate(([0.0] * r.units, r))
-    #     P_extended = np.concatenate(([P[0]] * P.units, P))
-
-    #     # Cubic spline interpolation
-    #     spline = CubicSpline(
-    #         r_extended,
-    #         P_extended,
-    #         bc_type='natural'
-    #     )
-
-    #     # Integrate from 0 to each bin center
-    #     for i in range(num_bins):
-    #         cumulative_profile[h, i] = 4 * np.pi * quad(
-    #             lambda x: x**2 * spline(x),
-    #             0,
-    #             r[i],
-    #             epsabs=1e-5,
-    #             epsrel=1e-4
-    #         )[0]
-
-    return cumulative_profile
+    return cumulative_profiles, bin_centers
 
 
 def select_units(quantity):
@@ -111,6 +125,7 @@ def create_labels(axes, radial_bins, angular_bins):
                 loc="lower right"
             )
 
+            axes[axes_index].set_xlim(0.008, 1.2)
             axes[axes_index].tick_params(axis='both', which='both', right=True, top=True, labelleft=True, labelbottom=True, direction="in")
             
             if selected_quantity == "mass":
@@ -119,6 +134,7 @@ def create_labels(axes, radial_bins, angular_bins):
                     y=10**12.2, 
                     s=f"Radial bins: {num_radial_bins}\nAngular bins: {num_angular_bins}"
                 )
+                axes[axes_index].set_ylim(10**7.5, 10**13.2)
 
             elif selected_quantity == "thermal energy":
                 axes[axes_index].text(
@@ -126,6 +142,7 @@ def create_labels(axes, radial_bins, angular_bins):
                     y=10**60.5, 
                     s=f"Radial bins: {num_radial_bins}\nAngular bins: {num_angular_bins}"
                 )
+                axes[axes_index].set_ylim(10**53.5, 10**61.9)
 
             elif selected_quantity == "turbulent energy":
                 axes[axes_index].text(
@@ -133,6 +150,7 @@ def create_labels(axes, radial_bins, angular_bins):
                     y=10**59.5, 
                     s=f"Radial bins: {num_radial_bins}\nAngular bins: {num_angular_bins}"
                 )
+                axes[axes_index].set_ylim(10**54.5, 10**60.7)
 
             if j == 0: # Set y-axis label only for first column
                 axes[axes_index].set_ylabel(label)
@@ -146,6 +164,7 @@ def create_labels(axes, radial_bins, angular_bins):
                 plt.setp(axes[axes_index].get_xticklabels(), visible=False)
     return None
 
+
 #=================
 # Parse arguments
 #=================
@@ -153,6 +172,7 @@ argparser = argparse.ArgumentParser()
 argparser.add_argument("simname", help="Provide name of simulation, e.g. L100m7")
 argparser.add_argument("snapnum", help="Provide snapshot number of simulation, e.g. 127 for z=0")
 argparser.add_argument("selected_quantity", help="Provide quantity to integrate, e.g. mass", choices=["mass", "thermal energy", "turbulent energy"])
+argparser.add_argument("interpolate", help="Choose to interpolate the data, choose 0 for False and 1 for True")
 
 args = argparser.parse_args()
 
@@ -161,6 +181,7 @@ snapnum = args.snapnum.zfill(4)
 selected_quantity = args.selected_quantity
 units = select_units(selected_quantity)
 label = select_label(selected_quantity)
+interpolate = bool(int(args.interpolate))
 
 base_name = "convergence" + "/" + "halo_properties" + "_" + snapnum
 
@@ -205,10 +226,9 @@ for i, num_radial_bins in enumerate(radial_bins):
     multiplicative_factor = (outer_radius / inner_radius)**(1.0 / num_radial_bins)
     bin_edges = inner_radius * multiplicative_factor**np.arange(num_radial_bins + 1)
     bin_centers = np.sqrt(bin_edges[:-1] * bin_edges[1:])
-    dr = np.diff(bin_edges)[None, :]
+    # dr = np.diff(bin_edges)[None, :]
 
     for j, num_angular_bins in enumerate(angular_bins):
-        print(f"i = {i+1} / {len(radial_bins)}, j = {j+1} / {len(angular_bins)}", flush=True)
         axes_index = int(4 * i + j)
 
         file = base_name + "_" + str(num_radial_bins) + "_" + str(num_angular_bins) + ".hdf5"
@@ -223,15 +243,25 @@ for i, num_radial_bins in enumerate(radial_bins):
         # and plot the resulting median Euler mass terms for each type
         for k, mask in enumerate([MW_mask, group_mask, cluster_mask]):
 
-            integrated_profile = integrate_profile(
+            integrated_profile, plot_bins = integrate_profile(
                 smoothed_profile[mask],
-                bin_centers[None, :] * SOradius[mask, None],
-                bin_edges[None, :] * SOradius[mask, None],
-                dr * SOradius[mask, None]
+                bin_centers,
+                bin_edges,
+                SOradius[mask],
+                interpolate=interpolate
             )
 
-            axes[axes_index].loglog(bin_centers, np.mean(integrated_profile, axis=0).to(units), lw=2, c=colors[k], ls="-")
-            axes[axes_index].loglog(bin_centers, np.mean(particle_profile[mask], axis=0).to(units), lw=2, c=colors[k], ls="--")
+            axes[axes_index].loglog(
+                plot_bins,
+                np.mean(integrated_profile, axis=0).to(units),
+                lw=2, c=colors[k], ls="-"
+            )
+
+            axes[axes_index].loglog(
+                bin_centers,
+                np.mean(particle_profile[mask], axis=0).to(units),
+                lw=2, c=colors[k], ls="--"
+            )
 
 create_labels(axes, radial_bins, angular_bins)
 
@@ -241,8 +271,11 @@ fig.suptitle(
     y=0.92
 )
 
+filename = f'convergence/{simname}_{selected_quantity}_grid'
+if interpolate:
+    filename += "_interpolated"
 plt.savefig(
-    f'convergence/{simname}_{selected_quantity}_grid.png',
+    f"{filename}.png",
     bbox_inches='tight',
     dpi=300
 )

@@ -3272,8 +3272,8 @@ class SOParticleData:
         self,
         inner_radius=0.01,
         outer_radius=1.2,
-        number_radial_bins=20,
-        number_angular_bins=12*4**2,
+        number_radial_bins=60,
+        number_angular_bins=192,
     ):
         """
         Returns the values of all the Euler mass terms for a halo as a function of
@@ -3303,7 +3303,7 @@ class SOParticleData:
         #===========================================================================
         # Defining radial bins.
         #===========================================================================
-        radial_bin_centres, _ = get_radial_bins(
+        radial_bin_centres, radial_bin_edges = get_radial_bins(
             inner_radius * self.SO_r, outer_radius * self.SO_r, number_radial_bins, "log"
         )
         # Convert to a concrete physical unit. self.SO_r carries the snapshot unit
@@ -3483,15 +3483,21 @@ class SOParticleData:
             )
 
         # Get enclosed particle mass to normalize the mass terms
-        radial_classification = np.digitize(self.radius, radial_bin_centres)
-        differential_enclosed_particles = np.bincount(radial_classification, minlength = len(radial_bin_centres) + 1) # Extra bin needed
-        # num_enclosed_particles = np.cumsum(differential_enclosed_particles)[:-1]
+        radial_mask = self.radius < radial_bin_edges[-1]
+        radial_classification = np.digitize(
+            self.radius[radial_mask],
+            radial_bin_edges
+        )
 
-        differential_mass = np.bincount(radial_classification, weights=self.mass,
-                                        minlength = len(radial_bin_centres) + 1) # Extra bin needed
+        differential_mass = np.bincount(
+            radial_classification,
+            weights=self.mass[radial_mask],
+            minlength=number_radial_bins
+        )
 
         # Reattach the units from the particle_masses array
-        enclosed_mass = (np.cumsum(differential_mass)[:-1] * self.mass.units).to(unyt.Msun)
+        # We must cut the first bin, since it contains the particels within the first radial bin edge.
+        enclosed_mass = (np.cumsum(differential_mass)[1:] * self.mass.units).to(unyt.Msun)
 
         # HEALPix provides equal area surfaces
         area_per_angular_bin = 4 * np.pi * R**2 / number_angular_bins
@@ -3515,26 +3521,40 @@ class SOParticleData:
         #======================================================
 
         # Output 1): enclosed gas mass
-        radial_gas_classification = np.digitize(self.radius[self.types == 0], radial_bin_centres)
-        differential_gas_mass = np.bincount(radial_gas_classification, weights=self.mass[self.types == 0],
-                                            minlength = len(radial_bin_centres) + 1) # Extra bin needed
-        gas_volumes = gas_masses / gas_densities
-        thermal_energy = 1.5 * gas_pressures * gas_volumes
-        turbulent_energy = 1.5 * gas_turbulence * gas_volumes
-        differential_thermal_energy = np.bincount(radial_gas_classification, weights=thermal_energy,
-                                                  minlength = len(radial_bin_centres) + 1)
-        differential_turbulent_energy = np.bincount(radial_gas_classification, weights=turbulent_energy, 
-                                                    minlength = len(radial_bin_centres) + 1)
+        radial_mask = self.radius[self.types == 0] < radial_bin_edges[-1]
+        radial_gas_classification = np.digitize(
+            self.radius[self.types == 0][radial_mask],
+            radial_bin_edges
+        )
+        differential_gas_mass = np.bincount(
+            radial_gas_classification,
+            weights=self.mass[self.types == 0][radial_mask],
+            minlength=number_radial_bins
+        )
+
+        gas_volumes = gas_masses[radial_mask] / gas_densities[radial_mask]
+        thermal_energy = 1.5 * gas_pressures[radial_mask] * gas_volumes
+        turbulent_energy = 1.5 * gas_turbulence[radial_mask] * gas_volumes
+        
+        differential_thermal_energy = np.bincount(
+            radial_gas_classification,
+            weights=thermal_energy,
+            minlength=number_radial_bins
+        )
+        differential_turbulent_energy = np.bincount(
+            radial_gas_classification,
+            weights=turbulent_energy, 
+            minlength=number_radial_bins
+        )
 
         # Reattach the units from the particle_masses array
-        enclosed_gas_mass = (np.cumsum(differential_gas_mass)[:-1] * self.mass.units).to(unyt.Msun)
+        enclosed_gas_mass = (np.cumsum(differential_gas_mass)[1:] * self.mass.units).to(unyt.Msun)
         enclosed_thermal_energy = (
-            np.cumsum(differential_thermal_energy)[:-1] * gas_pressures.units * gas_volumes.units
+            np.cumsum(differential_thermal_energy)[1:] * gas_pressures.units * gas_volumes.units
         ).to(unyt.Msun * unyt.Mpc**2 * unyt.Gyr**(-2))
         enclosed_turbulent_energy = (
-            np.cumsum(differential_turbulent_energy)[:-1] * gas_pressures.units * gas_volumes.units
+            np.cumsum(differential_turbulent_energy)[1:] * gas_pressures.units * gas_volumes.units
         ).to(unyt.Msun * unyt.Mpc**2 * unyt.Gyr**(-2))
-
 
         return (
             S_thermal, 

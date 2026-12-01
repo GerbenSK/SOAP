@@ -23,7 +23,7 @@ def load_euler_mass_terms(file, mass_term):
         euler_term = data.spherical_overdensity_200_crit.euler_mass_streaming_support
     else:
         raise RuntimeError(
-            f"Selected mass term ({mass_term}) not available is not accepted; "
+            f"Selected mass term ({mass_term}) is not accepted; "
             f"available options are: thermal, tubulence (or turbulent), rotational, streaming."
         )
     log_mass_total = np.log10(data.spherical_overdensity_200_crit.total_mass.to(unyt.Msun))

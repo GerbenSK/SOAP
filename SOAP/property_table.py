@@ -1170,7 +1170,7 @@ class PropertyTable:
         ),
         "EulerMassThermalSupport": Property(
             name="EulerMassThermalSupport",
-            shape=20,
+            shape=60,
             dtype=np.float32,
             unit="dimensionless",
             description="The mass supported by gas thermal energy against gravitational collapse, measured at two halo-centric radii, normalized by the enclosed mass.",
@@ -1189,7 +1189,7 @@ class PropertyTable:
         ),
         "EulerMassTurbulentSupport": Property(
             name="EulerMassTurbulentSupport",
-            shape=20,
+            shape=60,
             dtype=np.float32,
             unit="dimensionless",
             description="The mass supported by gas turbulent energy against gravitational collapse, measured at two halo-centric radii, normalized by the enclosed mass.",
@@ -1209,7 +1209,7 @@ class PropertyTable:
         ),
         "EulerMassRotationalSupport": Property(
             name="EulerMassRotationalSupport",
-            shape=20,
+            shape=60,
             dtype=np.float32,
             unit="dimensionless",
             description="The mass supported by gas rotational motions against gravitational collapse, measured at two halo-centric radii, normalized by the enclosed mass.",
@@ -1228,7 +1228,7 @@ class PropertyTable:
         ),
         "EulerMassStreamingSupport": Property(
             name="EulerMassStreamingSupport",
-            shape=20,
+            shape=60,
             dtype=np.float32,
             unit="dimensionless",
             description="The mass supported by gas streaming motions against gravitational collapse, measured at two halo-centric radii, normalized by the enclosed mass.",
@@ -1247,7 +1247,7 @@ class PropertyTable:
         ),
         "TestField1": Property(
             name="TestField1",
-            shape=20,
+            shape=60,
             dtype=np.float32,
             unit="dimensionless",
             description="Output field for testing",
@@ -1266,7 +1266,7 @@ class PropertyTable:
         ),
         "TestField2": Property(
             name="TestField2",
-            shape=20,
+            shape=60,
             dtype=np.float32,
             unit="dimensionless",
             description="Output field for testing",
@@ -1285,7 +1285,7 @@ class PropertyTable:
         ),
         "TestField3": Property(
             name="TestField3",
-            shape=20,
+            shape=60,
             dtype=np.float32,
             unit="dimensionless",
             description="Output field for testing",
@@ -1304,7 +1304,7 @@ class PropertyTable:
         ),
         "TestField4": Property(
             name="TestField4",
-            shape=20,
+            shape=60,
             dtype=np.float32,
             unit="dimensionless",
             description="Output field for testing",
@@ -1323,7 +1323,7 @@ class PropertyTable:
         ),
         "TestField5": Property(
             name="TestField5",
-            shape=20,
+            shape=60,
             dtype=np.float32,
             unit="dimensionless",
             description="Output field for testing",
@@ -1342,7 +1342,7 @@ class PropertyTable:
         ),
         "TestField6": Property(
             name="TestField6",
-            shape=20,
+            shape=60,
             dtype=np.float32,
             unit="dimensionless",
             description="Output field for testing",
