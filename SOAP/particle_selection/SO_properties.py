@@ -496,19 +496,23 @@ class SOParticleData:
                     self.dm_missed_mass = m2 * (self.SO_r - r1) / (r2 - r1)
 
             # Removing particles outside SO radius
-            self.all_selection = self.radius < 1.3 * self.SO_r
-            self.gas_selection = self.radius[self.types == 0] < 1.3 * self.SO_r
+            self.all_selection = self.radius < self.SO_r
+            self.gas_selection = self.radius[self.types == 0] < self.SO_r
             self.dm_selection = self.radius[self.types == 1] < self.SO_r
             self.star_selection = self.radius[self.types == 4] < self.SO_r
             self.bh_selection = self.radius[self.types == 5] < self.SO_r
 
             # Save particles outside SO radius for inertia tensor calculations
+            # and for the Euler mass terms.
             self.surrounding_mass = self.mass[np.logical_not(self.all_selection)]
-            # self.surrounding_velocity = self.velocity[np.logical_not(self.all_selection)]
+            self.surrounding_velocity = self.velocity[np.logical_not(self.all_selection)]
             self.surrounding_position = self.position[
                 np.logical_not(self.all_selection)
             ]
+            self.surrounding_radius = self.radius[np.logical_not(self.all_selection)]
+
             self.surrounding_types = self.types[np.logical_not(self.all_selection)]
+            self.surrounding_gas = np.logical_not(self.gas_selection)
 
             self.mass = self.mass[self.all_selection]
             self.radius = self.radius[self.all_selection]
@@ -732,21 +736,30 @@ class SOParticleData:
         """
         Smoothing length of gas particles.
         """
-        return self.get_dataset("PartType0/SmoothingLengths")[self.gas_selection]
+        return self.get_dataset("PartType0/SmoothingLengths")
 
     @lazy_property
     def gas_pressures(self) -> unyt.unyt_array:
         """
         Pressure of gas particles.
         """
-        return self.get_dataset("PartType0/Pressures")[self.gas_selection]
+        return self.get_dataset("PartType0/Pressures")
 
     @lazy_property
     def gas_vel_dispersion(self) -> unyt.unyt_array:
         """
         One-dimensinal squared velocity dispersion of gas particles.
         """
-        return self.get_dataset("PartType0/VelocityDispersions")[self.gas_selection]
+        return self.get_dataset("PartType0/VelocityDispersions")
+
+    @lazy_property
+    def gas_densities_all(self) -> unyt.unyt_array:
+        """
+        Densities of gas particles.
+        """
+        if self.Ngas == 0:
+            return None
+        return self.get_dataset("PartType0/Densities")
 
     @lazy_property
     def Mgas(self) -> unyt.unyt_quantity:
@@ -3273,7 +3286,7 @@ class SOParticleData:
         inner_radius=0.01,
         outer_radius=1.2,
         number_radial_bins=60,
-        number_angular_bins=192,
+        number_angular_bins=12,
     ):
         """
         Returns the values of all the Euler mass terms for a halo as a function of
@@ -3332,50 +3345,75 @@ class SOParticleData:
         # The spherical coordinates/velocities are returned as lists so that units
         # can be propagated in the radial direction.
         #===========================================================================
-        gas_coordinates = self.gas_pos
-        # gas_coordinates = np.concatenate(
-        #     [self.gas_pos, self.surrounding_position[self.surrounding_types == 0]], 
-        #     axis=0
-        # )
-        # gas_velocities = np.concatenate(
-        #     [self.gas_vel, self.surrounding_velocity[self.surrounding_types == 0]],
-        #     axis=0
-        # )
-        gas_velocities = (
-            self.gas_vel - self.vcom[None, :] + gas_coordinates * self.cosmology["H"]
+        gas_coordinates = np.concatenate(
+            [self.gas_pos, self.surrounding_position[self.surrounding_types == 0]], 
+            axis=0
         )
+        gas_velocities = np.concatenate(
+            [self.gas_vel, self.surrounding_velocity[self.surrounding_types == 0]],
+            axis=0
+        )
+
         _, gas_spherical_velocities = cartesian_to_spherical_system(
             gas_coordinates, gas_velocities
         )
 
-        # NOTE: gas outside the spherical overdensity has already been removed by the
-        # SO particle selection. TODO: optionally include gas beyond the SO radius
-        # when evaluating the outer shells.
+        # Check if we have loaded enough particles, add a small buffer to avoid numerical issues with the outermost shell.
+        if self.search_radius < 1.05 * outer_radius * self.SO_r:
+            raise SearchRadiusTooSmallError("Euler mass terms required more particles")
 
-        # Check if we have loaded enough particles
-        # if np.max(gas_spherical_coordinates[0].to(unyt.Mpc)) < 1.1 * outer_radius * self.SO_r:
-            # raise SearchRadiusTooSmallError("Euler mass terms required more particles")
-        # radial_mask = (gas_spherical_coordinates[0].to(unyt.Mpc) < 1.1 * outer_radius * self.SO_r)
         #===========================================================================
         # Conversion to appropriate units. We work on copies so that the cached
         # lazy properties (self.gas_*) keep their original units for other
         # calculations on the same halo.
+        #
+        # NOTE that the position, mass and velocity arrays are ordered as a
+        # concatenation of the gas particles within the SO radius and the surrounding 
+        # particles, which is why we need to load all pressures, densities, and
+        # smoothing lengths for the gas particles and not just within SO radius.
+        # We must also be careful to have the properties in the correct order,
+        # as the surrounding particles are concatenated after the gas particles.
         #===========================================================================
         gas_coordinates = gas_coordinates.to(unyt.Mpc)
-        gas_smoothing_lengths = self.gas_smoothing_lengths.to(unyt.Mpc) * kernel_gamma_M5
-        # gas_masses = np.concatenate(
-        #     [self.gas_masses.to(unyt.Msun), self.surrounding_mass[self.surrounding_types == 0].to(unyt.Msun)],
-        #     axis=0
-        # )
-        gas_masses = self.gas_masses.to(unyt.Msun)
+        gas_masses = np.concatenate(
+            [self.gas_masses.to(unyt.Msun), self.surrounding_mass[self.surrounding_types == 0].to(unyt.Msun)],
+            axis=0
+        )
         gas_spherical_velocities = [
             velocity.to(unyt.km / unyt.s) for velocity in gas_spherical_velocities
         ]
+        # Load the additional gas properties required.
+        # NOTE that the smoothing lengths are scaled by kernel_gamma_M5, which is the factor
+        # that converts the stored smoothing length to the radius of the kernel support.
+        gas_smoothing_lengths = self.gas_smoothing_lengths.to(unyt.Mpc) * kernel_gamma_M5
         gas_pressures = self.gas_pressures.to(
             unyt.kg * unyt.Mpc ** (-1) * unyt.s ** (-2)
         )
-        gas_densities = self.gas_densities.to(unyt.Msun * unyt.Mpc ** (-3))
-        gas_turbulence = (gas_densities * self.gas_vel_dispersion).to( # Velocity dispersions are already squared
+        gas_densities = self.gas_densities_all.to(unyt.Msun * unyt.Mpc ** (-3))
+        gas_vel_dispersion = self.gas_vel_dispersion.to(
+            unyt.km ** (2) * unyt.s ** (-2)
+        )
+
+        # Concatenate the gas properties for the gas particles within the SO radius and the
+        # surrounding gas particles, ensuring that the order is consistent with the positions, etc...
+        gas_smoothing_lengths = np.concatenate(
+            [gas_smoothing_lengths[self.gas_selection], gas_smoothing_lengths[self.surrounding_gas]],
+            axis=0
+        )
+        gas_pressures = np.concatenate(
+            [gas_pressures[self.gas_selection], gas_pressures[self.surrounding_gas]],
+            axis=0
+        )
+        gas_densities = np.concatenate(
+            [gas_densities[self.gas_selection], gas_densities[self.surrounding_gas]],
+            axis=0
+        )
+        gas_vel_dispersion = np.concatenate(
+            [gas_vel_dispersion[self.gas_selection], gas_vel_dispersion[self.surrounding_gas]],
+            axis=0
+        )
+
+        gas_turbulence = (gas_densities * gas_vel_dispersion).to( # Velocity dispersions are already squared
             unyt.kg * unyt.Mpc ** (-1) * unyt.s ** (-2)
         )
 
@@ -3483,21 +3521,28 @@ class SOParticleData:
             )
 
         # Get enclosed particle mass to normalize the mass terms
-        radial_mask = self.radius < radial_bin_edges[-1]
+        # We need to include the surrounding particles in the mass calculation.
+        masses = np.concatenate(
+            [self.mass.to(unyt.Msun), self.surrounding_mass.to(unyt.Msun)], axis=0
+        )
+        radius = np.concatenate(
+            [self.radius.to(unyt.Mpc), self.surrounding_radius.to(unyt.Mpc)], axis=0
+        )
+        radial_mask = radius < radial_bin_edges[-1]
         radial_classification = np.digitize(
-            self.radius[radial_mask],
+            radius[radial_mask],
             radial_bin_edges
         )
 
         differential_mass = np.bincount(
             radial_classification,
-            weights=self.mass[radial_mask],
-            minlength=number_radial_bins
+            weights=masses[radial_mask],
+            minlength=number_radial_bins+1
         )
 
         # Reattach the units from the particle_masses array
         # We must cut the first bin, since it contains the particels within the first radial bin edge.
-        enclosed_mass = (np.cumsum(differential_mass)[1:] * self.mass.units).to(unyt.Msun)
+        enclosed_mass = (np.cumsum(differential_mass)[1:] * masses.units).to(unyt.Msun)
 
         # HEALPix provides equal area surfaces
         area_per_angular_bin = 4 * np.pi * R**2 / number_angular_bins
@@ -3521,15 +3566,21 @@ class SOParticleData:
         #======================================================
 
         # Output 1): enclosed gas mass
-        radial_mask = self.radius[self.types == 0] < radial_bin_edges[-1]
+        gas_radius = np.concatenate(
+            [self.radius[self.types == 0].to(unyt.Mpc),
+             self.surrounding_radius[self.surrounding_types == 0].to(unyt.Mpc)], 
+            axis=0
+        )
+
+        radial_mask = gas_radius < radial_bin_edges[-1]
         radial_gas_classification = np.digitize(
-            self.radius[self.types == 0][radial_mask],
+            gas_radius[radial_mask],
             radial_bin_edges
         )
         differential_gas_mass = np.bincount(
             radial_gas_classification,
-            weights=self.mass[self.types == 0][radial_mask],
-            minlength=number_radial_bins
+            weights=gas_masses[radial_mask],
+            minlength=number_radial_bins+1
         )
 
         gas_volumes = gas_masses[radial_mask] / gas_densities[radial_mask]
@@ -3539,16 +3590,16 @@ class SOParticleData:
         differential_thermal_energy = np.bincount(
             radial_gas_classification,
             weights=thermal_energy,
-            minlength=number_radial_bins
+            minlength=number_radial_bins+1
         )
         differential_turbulent_energy = np.bincount(
             radial_gas_classification,
             weights=turbulent_energy, 
-            minlength=number_radial_bins
+            minlength=number_radial_bins+1
         )
 
         # Reattach the units from the particle_masses array
-        enclosed_gas_mass = (np.cumsum(differential_gas_mass)[1:] * self.mass.units).to(unyt.Msun)
+        enclosed_gas_mass = (np.cumsum(differential_gas_mass)[1:] * masses.units).to(unyt.Msun)
         enclosed_thermal_energy = (
             np.cumsum(differential_thermal_energy)[1:] * gas_pressures.units * gas_volumes.units
         ).to(unyt.Msun * unyt.Mpc**2 * unyt.Gyr**(-2))
