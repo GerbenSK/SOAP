@@ -1,8 +1,8 @@
 # Values in this section are substituted into the other sections
 Parameters:
   sim_dir: /cosma8/data/dp004/jlvc76/COLIBRE/ScienceRuns
-  output_dir: /cosma8/data/dp004/dc-stem1/EulerMassTermsProject
-  scratch_dir: /cosma8/data/dp004/dc-stem1/EulerMassTermsProject
+  output_dir: /cosma8/data/dp004/dc-stem1/EulerMassTermsProject/SOAP
+  scratch_dir: /cosma8/data/dp004/dc-stem1/EulerMassTermsProject/SOAP
 
 # Location of the Swift snapshots:
 Snapshots:

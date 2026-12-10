@@ -1,0 +1,26 @@
+# Values in this section are substituted into the other sections
+Parameters:
+  sim_dir: /cosma8/data/dp004/jlvc76/COLIBRE/ScienceRuns
+  output_dir: /cosma8/data/dp004/dc-stem1/EulerMassTermsProject/SOAP/cosma_output
+  scratch_dir: /cosma8/data/dp004/dc-stem1/EulerMassTermsProject/SOAP/cosma_output
+
+# Location of the Swift snapshots:
+Snapshots:
+  filename: "{sim_dir}/{sim_name}/snapshots/colibre_{snap_nr:04d}/colibre_{snap_nr:04d}.{file_nr}.hdf5"
+
+# Which halo finder we're using, and base name for halo finder output files
+HaloFinder:
+  type: HBTplus
+  filename: "{sim_dir}/{sim_name}/HBT-HERONS/sorted_catalogues/OrderedSubSnap_{snap_nr:03d}.hdf5"
+  # fof_filename: "{sim_dir}/{sim_name}/fof/fof_output_{snap_nr:04d}/fof_output_{snap_nr:04d}.{file_nr}.hdf5"
+
+# Where to find the group membership files
+GroupMembership:
+  filename: "{sim_dir}/{sim_name}/SOAP-HBT/membership_{snap_nr:04d}/membership_{snap_nr:04d}.{file_nr}.hdf5"
+
+HaloProperties:
+  # Where to write the halo properties file
+  filename: "{output_dir}/halo_properties_{snap_nr:04d}.hdf5"
+  # Where to write temporary chunk output
+  chunk_dir: "{scratch_dir}/SOAP-tmp/"
+

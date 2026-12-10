@@ -2,7 +2,7 @@
 #
 # Find IDs of halos in a corner of the simulation box
 #
-# Run with e.g. `python3 find_halo_ids.py L0025N0188/Thermal 127 11 12`
+# Run with e.g. `python3 find_halo_ids.py L0025N0188/Thermal 127`
 #
 import sys
 import numpy as np
