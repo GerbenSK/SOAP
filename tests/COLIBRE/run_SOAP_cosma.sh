@@ -29,7 +29,7 @@ python tests/COLIBRE/create_parameters_file_cosma.py
 # Remove tmp directory (so we don't load chunks if they already exist)
 rm -r cosma_output/SOAP-tmp
 
-# # Run SOAP on 128 cores processing the selected halos. Use 'python3 -m pdb' to start in the debugger.
+# Run SOAP on 128 cores processing the selected halos. Use 'python3 -m pdb' to start in the debugger.
 mpirun -np $SLURM_NTASKS python SOAP/compute_halo_properties.py \
        ./tests/COLIBRE/test_parameters_cosma.yml \
        --halo-indices-file ${halo_indices_file} \
