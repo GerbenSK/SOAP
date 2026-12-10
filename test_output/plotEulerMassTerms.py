@@ -79,7 +79,7 @@ num_radial_bins = int(args.num_radial_bins)
 num_angular_bins = int(args.num_angular_bins)
 plot_shaded_regions = bool(int(args.plot_shaded_areas))
 
-base_name = "convergence" + "/" + "halo_properties" + "_" + snapnum
+base_name = "convergence" + "/" + "halo_properties" + "_" + simname + "_" + snapnum
 
 #===============
 # Set up figure
@@ -137,6 +137,11 @@ for selected_mass_term, ax in zip(mass_terms, axes):
     # Now we loop over the three object types (MWs, groups and clusters)
     # and plot the resulting median Euler mass terms for each type
     for k, (mask, mass_bin) in enumerate(zip([MW_mask, group_mask, cluster_mask], mass_bins)):
+
+        if mask.sum() == 0:
+            print(f"No halos found in mass bin {mass_bin}, skipping...")
+            continue
+    
         median_euler_mass_term = np.nanmedian(euler_mass_term[mask], axis=0)
 
         ax.semilogx(bin_centers, median_euler_mass_term, lw=2.5, c=dark[k], ls="-")
@@ -159,7 +164,7 @@ for selected_mass_term, ax in zip(mass_terms, axes):
 # plt.title(f"{selected_mass_term.capitalize()} support for MW- (purple), group- (blue) and cluster-mass (orange) halos")
 
 plt.savefig(
-    f'convergence/{simname}_all_terms_{num_radial_bins}_{num_angular_bins}.png',
+    f'convergence/All_terms_{simname}_{snapnum}_{num_radial_bins}_{num_angular_bins}.png',
     bbox_inches='tight',
     dpi=300
 )

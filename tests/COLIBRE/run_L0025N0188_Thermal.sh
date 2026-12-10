@@ -18,7 +18,7 @@
 sim="L0025N0188/Thermal"
 
 # Snapshot number to do
-snapnum=0127
+snapnum=0110
 
 # File containing the halo indices to do, one index per line. The snapshot
 # number is substituted into the filename.
@@ -34,5 +34,5 @@ rm -r test_output/SOAP-tmp
 mpirun -np 16 python SOAP/compute_halo_properties.py \
        ./tests/COLIBRE/test_parameters.yml \
        --halo-indices-file ${halo_indices_file} \
-       --sim-name=${sim} --snap-nr=${snapnum} --chunks=1
+       --sim-name=${sim} --snap-nr=${snapnum} --chunks=1 2>&1 | tee output.log
 

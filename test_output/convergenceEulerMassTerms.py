@@ -63,8 +63,8 @@ def create_labels(axes, radial_bins, angular_bins):
 #=================
 argparser = argparse.ArgumentParser()
 argparser.add_argument("simname", help="Provide name of simulation, e.g. L100m7")
-argparser.add_argument("euler_mass_term", help="Provide mass term to evaluate, e.g. thermal or streaming")
 argparser.add_argument("snapnum", help="Provide snapshot number of simulation, e.g. 127 for z=0")
+argparser.add_argument("euler_mass_term", help="Provide mass term to evaluate, e.g. thermal or streaming")
 argparser.add_argument(
     "plot_shaded_areas", 
     help="Choose to plot 25th to 75th percentiles, use 0 for False and 1 for True",

@@ -1,0 +1,38 @@
+Starting halo properties calculation on 16 MPI ranks
+Can process 1 chunks in parallel using 16 ranks per chunk
+Number of MPI ranks per node reading snapshots: 32
+Halo format is HBTplus
+Halo basename is /net/hypernova/data2/COLIBRE/L0025N0188/Thermal/HBT-HERONS/sorted_catalogues/OrderedSubSnap_{snap_nr:03d}.hdf5
+Output file is test_output/convergence/halo_properties_{snap_nr:04d}.hdf5
+Snapshot number is 110
+Could not find lightcone observer position in snapshot file. Defaulting to centre of box.
+Halo property calculations enabled:
+  bound_subhalo
+  SO_200_crit
+for central and satellite halos
+Properties not present in the parameter file will not be calculated
+BoundSubhalo/EncloseRadius is not enabled. This means apertures with r > r_enclose will be calculated explicitly, rather than copying over values from smaller apertures
+Category filters :
+  general   100
+Matched 12 of 12 requested halo indices
+Using Peano domain decomposition with bits=10
+Reading 12 input halos and setting up 1 chunk(s) took 4.5s
+[     7.3s] 0: [0/1] receiving 12 halos for chunk 0 took 0.06s
+[     7.3s] 0: [0/1] identified 168 cells to read in 0.01s
+[     9.0s] 0: [0/1] read in 21633986 particles in 1.8s = 689.2MB/s (uncompressed)
+[     9.6s] 0: [0/1] constructing shared mesh took 0.4s, node has 1471.6GB of 1511.0GB memory free
+[    20.9s] 0: [0/1] processing 12 of 12 halos on 16 ranks took 11.4s (dead time frac.=0.51)
+[    20.9s] 0: [0/1] at peak memory usage node had 1471.6GB of 1511.0GB memory free
+Establishing ordering of halos based on SWIFT cell structure took 0.12 seconds
+Not setting lustre striping on test_output/convergence/halo_properties_0110.hdf5
+Creating output file took 0.10 seconds
+Writing output properties took 0.75 seconds
+Calculate and write host index of each satellite took 0.25 seconds
+Calculate and write subhalo ranking by mass took 0.02 seconds
+Not calculating reduced snapshot membership
+Deleted scratch files.
+Fraction of time spent setting up = 0.16
+Fraction of time spent calculating halo properties = 0.21
+Fraction of time spent combining chunks = 0.07
+Total elapsed time: 26.9 seconds
+Done.

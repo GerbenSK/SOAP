@@ -1,0 +1,14 @@
+# Combination of MW, group and cluster-mass halos
+# Generated with `python3 find_halo_ids_gerben.py L0025N0188/Thermal 110'
+234
+1425
+8335
+10
+1861
+57
+4306
+3890
+187
+19
+1779
+4792

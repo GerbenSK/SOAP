@@ -43,32 +43,32 @@ def integrate_profile(smoothed_profiles, bin_centers, bin_edges, SOradius, inter
     if interpolate: # Interpolate to use more bins and extent to r->0
         num_halos, num_bins = smoothed_profiles.shape
 
-        interpolation_size = 1000
+        interpolation_size = 10000
         integrated_profiles = unyt.unyt_array(
             np.zeros((num_halos, interpolation_size)),
             units = smoothed_profiles.units * SOradius.units**3
         )
 
-        r_plot = np.linspace(
-            0,
-            bin_edges[-1],
+        r_plot = np.logspace(
+            np.log10(0.001),
+            np.log10(bin_edges[-1]),
             interpolation_size
         )
 
         for halo_index, halo_profile in enumerate(smoothed_profiles):
-            r_interp = np.linspace(
-                0, 
-                bin_edges_physical[halo_index, -1].value, 
+            r_interp = np.logspace(
+                np.log10(0.001), 
+                np.log10(bin_edges_physical[halo_index, -1].value), 
                 interpolation_size+1
             ) * bin_edges_physical.units
 
-            r_mid = 0.5 * (r_interp[1:] + r_interp[:-1])
+            r_mid = np.sqrt(r_interp[1:] * r_interp[:-1])
 
-            interpolated_profile = np.interp(
-                r_mid,
-                bin_centers_physical[halo_index],
-                halo_profile
-            )
+            interpolated_profile = 10**np.interp(
+                np.log10(r_mid),
+                np.log10(bin_centers_physical[halo_index]),
+                np.log10(halo_profile)
+            ) * halo_profile.units
 
             volume_element = (4.0 * np.pi / 3.0) * (
                 r_interp[1:]**3 - r_interp[:-1]**3
@@ -251,9 +251,13 @@ for i, num_radial_bins in enumerate(radial_bins):
                 interpolate=interpolate
             )
 
+            # Estimate the inner bin of the particle profile by taking the mean of the first bin and subtracting the difference between the first two bins
+            inner_bin = np.mean(particle_profile[mask, 0], axis=0).to(units) - np.diff(np.mean(particle_profile[mask, :2], axis=0).to(units))
+
             axes[axes_index].loglog(
                 plot_bins,
-                np.mean(integrated_profile, axis=0).to(units),
+                np.mean(integrated_profile, axis=0).to(units) +
+                inner_bin, # Add the inner bin bin of the particle profile to the integrated SPH profile to account for the missing inner bin
                 lw=2, c=colors[k], ls="-"
             )
 
