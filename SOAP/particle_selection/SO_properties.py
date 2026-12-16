@@ -3345,32 +3345,34 @@ class SOParticleData:
         # The spherical coordinates/velocities are returned as lists so that units
         # can be propagated in the radial direction.
         #===========================================================================
-        gas_coordinates = np.concatenate(
-            [self.gas_pos, self.surrounding_position[self.surrounding_types == 0]], 
-            axis=0
-        )
-        gas_velocities = np.concatenate(
-            [self.gas_vel, self.surrounding_velocity[self.surrounding_types == 0]],
-            axis=0
-        )
-
-        _, gas_spherical_velocities = cartesian_to_spherical_system(
-            gas_coordinates, gas_velocities
-        )
-
         # Check if we have loaded enough particles
         # Add a small buffer to avoid numerical issues with the outermost shell.
-        masking_radius = 1.05 * outer_radius * self.SO_r
+        masking_radius = 1.2 * outer_radius * self.SO_r
         if self.search_radius < masking_radius:
             raise SearchRadiusTooSmallError("Euler mass terms required more particles")
 
         gas_radius = np.concatenate(
             [self.radius[self.types == 0].to(unyt.Mpc),
-             self.surrounding_radius[self.surrounding_types == 0].to(unyt.Mpc)], 
+                self.surrounding_radius[self.surrounding_types == 0].to(unyt.Mpc)], 
             axis=0
         )
-        gas_radial_mask = gas_radius < masking_radius
+        gas_radial_mask = gas_radius < masking_radius # Throw out particles we certainly do not need anymore
         gas_radius = gas_radius[gas_radial_mask]
+        
+        gas_coordinates = np.concatenate(
+            [self.gas_pos, self.surrounding_position[self.surrounding_types == 0]], 
+            axis=0
+        )[gas_radial_mask]
+
+        gas_velocities = np.concatenate(
+            [self.gas_vel, self.surrounding_velocity[self.surrounding_types == 0]],
+            axis=0
+        )[gas_radial_mask] - self.vcom[None, :] + gas_coordinates * self.cosmology["H"]
+
+        _, gas_spherical_velocities = cartesian_to_spherical_system(
+            gas_coordinates, gas_velocities
+        )
+
         #===========================================================================
         # Conversion to appropriate units. We work on copies so that the cached
         # lazy properties (self.gas_*) keep their original units for other
@@ -3378,19 +3380,20 @@ class SOParticleData:
         #
         # NOTE that the position, mass and velocity arrays are ordered as a
         # concatenation of the gas particles within the SO radius and the surrounding 
-        # particles, which is why we need to load all pressures, densities, and
-        # smoothing lengths for the gas particles and not just within SO radius.
+        # particles, which is why we need to load all masses pressures, densities, and
+        # smoothing lengths for the gas particles and not just within the SO radius.
         # We must also be careful to have the properties in the correct order,
         # as the surrounding particles are concatenated after the gas particles.
         #===========================================================================
-        gas_coordinates = gas_coordinates.to(unyt.Mpc)[gas_radial_mask]
+        gas_coordinates = gas_coordinates.to(unyt.Mpc)
+        gas_spherical_velocities = [
+            velocity.to(unyt.km / unyt.s) for velocity in gas_spherical_velocities
+        ]
         gas_masses = np.concatenate(
             [self.gas_masses.to(unyt.Msun), self.surrounding_mass[self.surrounding_types == 0].to(unyt.Msun)],
             axis=0
         )[gas_radial_mask]
-        gas_spherical_velocities = [
-            velocity.to(unyt.km / unyt.s)[gas_radial_mask] for velocity in gas_spherical_velocities
-        ]
+
         # Load the additional gas properties required.
         # NOTE that the smoothing lengths are scaled by kernel_gamma_M5, which is the factor
         # that converts the stored smoothing length to the radius of the kernel support.
