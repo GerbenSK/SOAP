@@ -15,7 +15,7 @@ import unyt as u
 import numpy as np
 from math import sqrt
 from numba import jit
-from numba.typed import List
+from scipy.spatial import cKDTree
 
 from SOAP.property_calculation.spherical_coordinates import project_to_spherical_components
 
@@ -119,20 +119,6 @@ def get_angular_bins(number_angular_bins):
 # Main function
 #===============================================================================
 
-def convert1(x, dtype, depth):# found on a github page https://github.com/numba/numba/issues/7727
-    if depth==0:
-        # We have reached the end of the nesting-depth,
-        # so convert x to a Numpy array.
-        y = np.asarray(x, dtype=dtype)
-    else:
-        # Recursively call this function on all elements of x.
-        y = [convert1(x_, dtype=dtype, depth=depth-1) for x_ in x]
-
-        # Convert Python list to Numba list.
-        y = List(y)
-
-    return y
-
 @jit(nopython=True, fastmath=True)
 def compute_smoothed_field_with_gradient(particle_masses, particle_densities, particle_properties, particle_smoothing_lengths, particle_coordinates, neighbors, query_point):
     """
@@ -154,7 +140,7 @@ def compute_smoothed_field_with_gradient(particle_masses, particle_densities, pa
         Smoothing lengths of the particles.
     particle_coordinates : np.ndarray
         Coordinates of the particles.
-    neighbors : List (numba list)
+    neighbors : np.ndarray
         List of indices of neighboring particles that lie within the search radius (maximum particle smoothing length).
     query_point : np.ndarray
         1D array of shape (3,) representing the 3D Cartesian coordinate of the query point where the SPH quantities
@@ -259,11 +245,27 @@ def get_sph_quantities_with_gradient(tree, particle_coordinates, particle_densit
     gradient_prefactor_sum = np.zeros((num_query_points, 3), dtype=np.float64)
     position_difference_matrix = np.zeros((num_query_points, 3, 3), dtype=np.float64)
 
-    neighbor_indices = tree.query_ball_point(query_points, r=np.max(particle_smoothing_lengths), workers=1) # Includes too many points on purpose, these are filtered later on
-    neighbor_indices = convert1(neighbor_indices, dtype=np.int64, depth=1)
+    # Find all (query point, particle) pairs closer than the largest smoothing length.
+    # Includes too many points on purpose, these are filtered later on.
+    # The pairs are returned as flat numpy arrays rather than Python lists of lists,
+    # since the memory of the latter is not returned to the OS after it is freed,
+    # which causes the memory usage of each rank to grow over time.
+    query_tree = cKDTree(np.asarray(query_points))
+    pairs = query_tree.sparse_distance_matrix(
+        tree, max_distance=float(np.max(particle_smoothing_lengths)), output_type="ndarray"
+    )
+    # Sort the pairs by query point so the neighbours of each query point are contiguous
+    order = np.argsort(pairs["i"], kind="stable")
+    query_index = pairs["i"][order]
+    neighbor_indices = pairs["j"][order]
+    del pairs, order
+    # The neighbours of query point k are neighbor_indices[neighbor_offsets[k]:neighbor_offsets[k+1]]
+    neighbor_offsets = np.searchsorted(query_index, np.arange(num_query_points + 1))
+    del query_index
 
-    for i, neighbors_query_point in enumerate(neighbor_indices):
-            (   
+    for i in range(num_query_points):
+            neighbors_query_point = neighbor_indices[neighbor_offsets[i]:neighbor_offsets[i + 1]]
+            (
             smoothed_density[i], 
             smoothed_fields[i, :], 
             smoothed_field_gradients[i, :, :], 
